@@ -1,0 +1,113 @@
+name: Sign Windows release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sign:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    timeout-minutes: 100
+    environment: signpath-release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+      - name: Validate release tag and signing configuration
+        shell: pwsh
+        env:
+          SIGNPATH_ORGANIZATION: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          SIGNPATH_WORKER: ${{ vars.SIGNPATH_WORKER_ARTIFACT_SLUG }}
+          SIGNPATH_SETUP: ${{ vars.SIGNPATH_SETUP_ARTIFACT_SLUG }}
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^v([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})$') {
+            throw 'Run this workflow on a vMAJOR.MINOR.PATCH release tag.'
+          }
+          if (!$env:SIGNPATH_ORGANIZATION -or !$env:SIGNPATH_PROJECT -or !$env:SIGNPATH_POLICY -or
+              !$env:SIGNPATH_WORKER -or !$env:SIGNPATH_SETUP) {
+            throw 'Configure the approved SignPath project and both artifact configurations first.'
+          }
+          "AICLUSTER_VERSION=$($Matches[1])" | Add-Content -LiteralPath $env:GITHUB_ENV
+      - name: Build and test the worker
+        shell: pwsh
+        run: |
+          go mod verify
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./packaging/windows-setup/Build-WorkerBinary.ps1 -Version $env:AICLUSTER_VERSION -Output dist/aicluster.exe
+      - name: Upload worker for signing
+        id: worker
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-worker
+          path: dist/aicluster.exe
+          if-no-files-found: error
+      - name: Sign worker after maintainer approval
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_WORKER_ARTIFACT_SLUG }}
+          github-artifact-id: ${{ steps.worker.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 2400
+          output-artifact-directory: dist/signed-worker
+      - name: Build Setup with the signed worker
+        shell: pwsh
+        run: |
+          $worker = 'dist/signed-worker/aicluster.exe'
+          $signature = Get-AuthenticodeSignature -LiteralPath $worker
+          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) {
+            throw 'The worker must have a valid, publicly trusted, timestamped signature.'
+          }
+          ./packaging/windows-setup/Build-PublicWorkerSetup.ps1 -Version $env:AICLUSTER_VERSION -Worker $worker -Output dist/AIClusterSetup.exe
+      - name: Upload Setup for signing
+        id: setup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-setup
+          path: dist/AIClusterSetup.exe
+          if-no-files-found: error
+      - name: Sign Setup after maintainer approval
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_SETUP_ARTIFACT_SLUG }}
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 2400
+          output-artifact-directory: dist/signed-setup
+      - name: Verify release signer and checksum
+        shell: pwsh
+        run: |
+          $setup = 'dist/signed-setup/AIClusterSetup.exe'
+          $signature = Get-AuthenticodeSignature -LiteralPath $setup
+          $workerSignature = Get-AuthenticodeSignature -LiteralPath 'dist/signed-worker/aicluster.exe'
+          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate -or
+              $signature.SignerCertificate.Subject -ne $workerSignature.SignerCertificate.Subject -or
+              $signature.SignerCertificate.Issuer -ne $workerSignature.SignerCertificate.Issuer) {
+            throw 'Setup must have a valid timestamped signature from the same publisher as the worker.'
+          }
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  AIClusterSetup.exe" | Set-Content -LiteralPath 'dist/signed-setup/SHA256SUMS.txt' -Encoding ASCII
+      - name: Save the verified release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: AICluster-signed-Windows-x64
+          path: dist/signed-setup/
+          if-no-files-found: error

@@ -1,0 +1,9 @@
+b13132
+win-cpu a6e7c6fc3473e09dd2af53cb6a1ee5db97278afa27e8e423d88098e698819938 llama-b13132-bin-win-cpu-x64.zip
+win-vulkan 19059082b3e4d7bc300a0283c15238fb0e3050d366195a4d1248df429b3c33fa llama-b13132-bin-win-vulkan-x64.zip
+win-cuda 5f65acd7c7f9c00be902b79d7fc40d405203c2bd3447672f331f5b237d99aeb9 llama-b13132-bin-win-cuda-12.4-x64.zip
+win-cuda 8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6 cudart-llama-bin-win-cuda-12.4-x64.zip
+linux-cpu 881768c96a88784bfd9e90e68855612ab3929a03c2e58c80b5492fa396588529 llama-b13132-bin-ubuntu-x64.tar.gz
+linux-vulkan 96e875d4870a1d0607132b4447a19ef01ea1551f51c25515e97ff4fbf6ad5b2f llama-b13132-bin-ubuntu-vulkan-x64.tar.gz
+linux-cuda bacf304de36f0c606f18c9d68a211365c3c9f238f2ff157c1c8adaf57e27a330 llama-b13132-bin-ubuntu-cuda-12.8-x64.tar.gz
+linux-cuda 1bc9525a3df676369a8ab0dfd1e5978002f27b2da272af70e2fc0259f19f90cc cudart-llama-b13132-bin-ubuntu-cuda-12.8-x64.tar.gz

@@ -1,0 +1,24 @@
+[Unit]
+Description=AI Cluster Worker
+After=network.target
+
+[Service]
+Type=simple
+User=aicluster-worker
+Group=aicluster-worker
+ExecStart=/usr/local/lib/aicluster/aicluster worker --managed --config /etc/aicluster/worker.json --runtime /usr/local/lib/aicluster/runtime --data /var/lib/aicluster
+Environment=LD_LIBRARY_PATH=/usr/local/lib/aicluster/runtime
+StateDirectory=aicluster
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/aicluster
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
