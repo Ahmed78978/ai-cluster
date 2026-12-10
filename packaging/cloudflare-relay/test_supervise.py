@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, call, patch
@@ -78,10 +79,10 @@ class SupervisorTests(unittest.TestCase):
         second.poll.return_value = None
         args = SimpleNamespace(
             worker="https://cluster.example.workers.dev",
-            aicluster="aicluster.exe",
-            cloudflared="cloudflared.exe",
-            token_file="relay.key",
-            origin_key_file="origin.key",
+            aicluster=Path("aicluster.exe"),
+            cloudflared=Path("cloudflared.exe"),
+            token_file=Path("relay.key"),
+            origin_key_file=Path("origin.key"),
         )
         with (
             patch.object(supervise, "read_credentials", return_value="test-management-key"),
