@@ -4,7 +4,9 @@ Run a local GGUF language model on your own PC, send it to a named PC, or split 
 
 [Code signing policy](docs/code-signing-policy.md) · [Privacy and installation disclosures](docs/privacy.md) · [Release signing](docs/release-signing.md)
 
-The source and build workflow are public. SignPath Foundation approval and a publicly signed Windows release are pending.
+The source and build workflow are public. Windows Setup can be built as an unsigned executable using the commands below.
+
+Windows Setup installs an automatic `LocalService` service that runs before sign-in. Windows restarts a failed worker after 5 seconds, then 15 seconds, then 30 seconds for subsequent failures. The worker reconnects when its configured relay becomes available. The PC must be powered on, awake and connected for workloads to run.
 
 ## Build from source
 
@@ -16,6 +18,13 @@ go build -trimpath .
 ```
 
 AI Cluster source is available under the [MIT License](LICENSE). Dependencies and separately distributed runtime components retain their [own licenses](third-party/). Recipients of binaries built with the MPL-licensed yamux component can obtain its [corresponding source at v0.1.2](https://github.com/hashicorp/yamux/tree/v0.1.2).
+
+To build the unsigned Windows Setup from source, run the following from an x64 Windows developer PowerShell. This build identifies itself as unsigned and can show Windows or browser warnings. It installs the worker through native Windows APIs with administrator consent.
+
+```powershell
+./packaging/windows-setup/Build-WorkerBinary.ps1 -Version 0.1.5 -Output dist/aicluster.exe
+./packaging/windows-setup/Build-PublicWorkerSetup.ps1 -Version 0.1.5 -Worker dist/aicluster.exe -Output dist/AIClusterSetup.exe -Unsigned
+```
 
 ## One Windows installer for remote workers
 
@@ -32,6 +41,8 @@ aicluster enroll-remote --worker PC-NAME --invite .\pc-invite.json
 4. Run `aicluster status --details` on the controller to see the worker.
 
 To remove the worker on Windows, select **AI Cluster Worker** under **Settings → Apps → Installed apps**. Cached models stay on the worker.
+
+For a controller hosted on Windows through the Cloudflare relay supervisor, `packaging/cloudflare-relay/install-controller-task.ps1` registers a separate boot task under `LocalService`. It copies the existing relay credentials into protected machine storage and uses the installed Python interpreter. Start the task after transferring the running relay to it. This lets the relay start before the controller operator signs in.
 
 ## Requirements
 

@@ -1,6 +1,7 @@
 """Keep an owned AI Cluster relay and Cloudflare Quick Tunnel reachable."""
 
 import argparse
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ RELAY_HTTP = f"http://{RELAY_HOST}:{RELAY_PORT}"
 PROBE_PATH = "/v1/worker/relay-probe"
 PROBE_REPLY = b"invalid relay credentials\n"
 UPDATE_PATH = "/_aicluster/origin"
-USER_AGENT = "AI-Cluster-Relay/0.1.4"
+USER_AGENT = "AI-Cluster-Relay/0.1.5"
 REFRESH_INTERVAL = 240
 LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 WORKER_HOST = re.compile(rf"{LABEL}\.{LABEL}\.workers\.dev\Z")
@@ -221,7 +222,11 @@ def publish_with_retry(endpoint, update_key, origin, relay, tunnel):
 def supervise(args):
     endpoint = worker_origin(args.worker)
     update_key = read_credentials(args.token_file, args.origin_key_file)
-    relay_args = [str(args.aicluster), "relay", "--listen", f"{RELAY_HOST}:{RELAY_PORT}", "--token-file", str(args.token_file)]
+    relay_args = [
+        str(args.aicluster), "relay", "--listen", f"{RELAY_HOST}:{RELAY_PORT}",
+        "--token-file", str(args.token_file), "--log-file",
+        str(args.origin_key_file.parent / "relay-server.log"),
+    ]
     tunnel_args = [
         str(args.cloudflared), "tunnel", "--config", "", "--no-autoupdate",
         "--protocol", "http2", "--edge-ip-version", "4", "--url", RELAY_HTTP,
@@ -286,7 +291,9 @@ def main():
     try:
         for name in ("aicluster", "cloudflared", "token_file", "origin_key_file"):
             setattr(args, name, getattr(args, name).resolve(strict=True))
-        supervise(args)
+        with (args.origin_key_file.parent / "relay-supervisor.log").open("a", encoding="utf-8", buffering=1) as output:
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                supervise(args)
     except KeyboardInterrupt:
         print("Owned relay and tunnel stopped.", flush=True)
         return 0

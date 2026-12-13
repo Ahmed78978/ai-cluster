@@ -26,21 +26,22 @@ import (
 )
 
 type workerStatus struct {
-	ID            string
-	Version       string
-	Architecture  string
-	RemoteUpdates bool
-	UpdatePending string
-	UpdateApplied string
-	UpdateError   string
-	Hardware      engine.Stats
-	Devices       []string
-	DeviceDetails []engine.DeviceInfo
-	DeviceError   string
-	Model         string
-	ModelReady    bool
-	RPCSessions   map[string]int
-	SplitModels   map[string]map[string]int
+	ID               string
+	Version          string
+	Architecture     string
+	RemoteUpdates    bool
+	UploadChunkBytes int64
+	UpdatePending    string
+	UpdateApplied    string
+	UpdateError      string
+	Hardware         engine.Stats
+	Devices          []string
+	DeviceDetails    []engine.DeviceInfo
+	DeviceError      string
+	Model            string
+	ModelReady       bool
+	RPCSessions      map[string]int
+	SplitModels      map[string]map[string]int
 }
 
 type modelRequest struct {
@@ -59,6 +60,7 @@ type worker struct {
 	restart context.CancelFunc
 
 	mu          sync.Mutex
+	uploadMu    sync.Mutex
 	modelMu     sync.Mutex
 	rpcMu       sync.Mutex
 	deviceMu    sync.Mutex
@@ -142,6 +144,8 @@ func (w *worker) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /v1/models/{digest}", w.hasModel)
 	mux.HandleFunc("PUT /v1/models/{digest}", w.putModel)
+	mux.HandleFunc("HEAD /v1/model-uploads/{digest}", w.uploadChunk)
+	mux.HandleFunc("PUT /v1/model-uploads/{digest}", w.uploadChunk)
 	mux.HandleFunc("POST /v1/model/start", w.startModel)
 	mux.HandleFunc("POST /v1/model/stop", w.stopModel)
 	mux.HandleFunc("POST /v1/chat/completions", w.forwardInference)
@@ -202,6 +206,7 @@ func (w *worker) status(rw http.ResponseWriter, req *http.Request) {
 	info := workerStatus{
 		ID: w.cfg.ID, Version: version, Architecture: runtime.GOARCH,
 		Hardware: engine.Measure(req.Context()), Devices: devices, DeviceDetails: details, DeviceError: deviceErr,
+		UploadChunkBytes: modelChunkBytes,
 	}
 	if w.updates != nil {
 		info.RemoteUpdates = true

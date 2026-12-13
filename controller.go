@@ -254,6 +254,9 @@ func uploadModel(ctx context.Context, w onlineWorker, path string) (string, erro
 		return "", err
 	}
 	fmt.Fprintf(os.Stderr, "Uploading %s to %s (%d MiB)\n", filepath.Base(path), w.Peer.ID, fi.Size()>>20)
+	if w.Status.UploadChunkBytes > 0 {
+		return id, uploadModelChunks(ctx, w.Client, file, id, fi.Size(), min(w.Status.UploadChunkBytes, modelChunkBytes))
+	}
 	r, err = exchange(ctx, w.Client.HTTP, "PUT", address, file, fi.Size())
 	if err != nil {
 		return "", err

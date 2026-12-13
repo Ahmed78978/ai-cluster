@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -222,16 +224,18 @@ func (relay *relayState) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer stream.Close()
-	done := make(chan struct{}, 2)
+	done := make(chan error, 2)
 	go func() {
-		_, _ = io.Copy(stream, conn)
-		done <- struct{}{}
+		_, err := io.Copy(stream, conn)
+		done <- err
 	}()
 	go func() {
-		_, _ = io.Copy(conn, stream)
-		done <- struct{}{}
+		_, err := io.Copy(conn, stream)
+		done <- err
 	}()
-	<-done
+	if err := <-done; err != nil && relay.ctx.Err() == nil {
+		slog.Warn("relay stream interrupted", "worker", name, "error", err)
+	}
 	_ = stream.SetDeadline(time.Now())
 	_ = conn.Close()
 	<-done
@@ -241,10 +245,12 @@ func muxConfig() *yamux.Config {
 	config := yamux.DefaultConfig()
 	config.EnableKeepAlive = true
 	config.KeepAliveInterval = 15 * time.Second
-	config.ConnectionWriteTimeout = 5 * time.Second
-	config.StreamOpenTimeout = 5 * time.Second
+	// Ping responses share the data connection. A slow tunneled upload can
+	// queue a healthy peer's response behind file data for several seconds.
+	config.ConnectionWriteTimeout = 60 * time.Second
+	config.StreamOpenTimeout = 30 * time.Second
 	config.StreamCloseTimeout = 10 * time.Second
-	config.LogOutput = io.Discard
+	config.LogOutput = log.Writer()
 	return config
 }
 

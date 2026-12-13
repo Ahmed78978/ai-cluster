@@ -99,7 +99,10 @@ class SupervisorTests(unittest.TestCase):
         ):
             with self.assertRaises(KeyboardInterrupt):
                 supervise.supervise(args)
-        self.assertEqual(start.call_args_list[0], call(["aicluster.exe", "relay", "--listen", "127.0.0.1:7445", "--token-file", "relay.key"]))
+        self.assertEqual(start.call_args_list[0], call([
+            "aicluster.exe", "relay", "--listen", "127.0.0.1:7445", "--token-file", "relay.key",
+            "--log-file", "relay-server.log",
+        ]))
         for start_call in start.call_args_list[1:]:
             self.assertEqual(start_call.args[0][0], "cloudflared.exe")
             self.assertIn("http2", start_call.args[0])

@@ -61,7 +61,7 @@ internal static class NativeWorkerInstall
 
             try
             {
-                ProtectDirectory(prepared, FileSystemRights.ReadAndExecute);
+                ProtectDirectory(prepared, FileSystemRights.ReadAndExecute, true);
                 log("Preparing the verified AI runtime…");
                 PrepareRuntime(stage, Path.Combine(prepared, "runtime"), log);
                 File.Copy(Path.Combine(stage, Executable), Path.Combine(prepared, Executable), false);
@@ -175,7 +175,7 @@ internal static class NativeWorkerInstall
         return path;
     }
 
-    private static void ProtectDirectory(string path, FileSystemRights serviceRights)
+    private static void ProtectDirectory(string path, FileSystemRights serviceRights, bool programFiles = false)
     {
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(true, false);
@@ -187,6 +187,9 @@ internal static class NativeWorkerInstall
                 account == WellKnownSidType.LocalServiceSid ? serviceRights : FileSystemRights.FullControl,
                 inherit, PropagationFlags.None, AccessControlType.Allow));
         }
+        if (programFiles)
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+                FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
         if (Directory.Exists(path))
         {
             CheckDirectory(path, true);
@@ -240,11 +243,17 @@ internal static class NativeWorkerInstall
 
     private static void RegisterUninstall(string app, string setup)
     {
-        using (var key = Registry.LocalMachine.CreateSubKey(UninstallRoot + "\\" + ServiceName))
+        string publisher;
+#if UNSIGNED_RELEASE
+        publisher = "AI Cluster contributors (unsigned build)";
+#else
         using (var signer = new X509Certificate2(X509Certificate.CreateFromSignedFile(setup)))
+            publisher = signer.GetNameInfo(X509NameType.SimpleName, false);
+#endif
+        using (var key = Registry.LocalMachine.CreateSubKey(UninstallRoot + "\\" + ServiceName))
         {
             key.SetValue("DisplayName", DisplayName);
-            key.SetValue("Publisher", signer.GetNameInfo(X509NameType.SimpleName, false));
+            key.SetValue("Publisher", publisher);
             key.SetValue("DisplayVersion", FileVersionInfo.GetVersionInfo(setup).FileVersion ?? "");
             key.SetValue("DisplayIcon", QuotePath(setup));
             key.SetValue("InstallLocation", app);
@@ -352,7 +361,7 @@ internal static class NativeWorkerInstall
 
         string unpacked = Path.Combine(stage, "runtime-" + backend);
         // The directory retains its own ACL when moved into Program Files.
-        ProtectDirectory(unpacked, FileSystemRights.ReadAndExecute);
+        ProtectDirectory(unpacked, FileSystemRights.ReadAndExecute, true);
         ExtractRuntime(zip, unpacked);
         File.WriteAllText(Path.Combine(unpacked, "aicluster-runtime.txt"), manifest[0] + " " + backend + "\n");
         return unpacked;

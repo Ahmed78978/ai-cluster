@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 	"aicluster/internal/workerupdate"
 )
 
-var version = "0.1.4"
+var version = "0.1.5"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -277,12 +278,23 @@ func cli(ctx context.Context, args []string) error {
 		keyPath := flags.String("token-file", "relay.key", "private token from relay-key")
 		cert := flags.String("cert", "", "public TLS certificate PEM")
 		key := flags.String("key", "", "public TLS private key PEM")
+		logPath := flags.String("log-file", "", "optional relay diagnostic log file")
 		if err := parse(flags, args); err != nil {
 			return err
 		}
 		token, err := os.ReadFile(*keyPath)
 		if err != nil {
 			return err
+		}
+		if *logPath != "" {
+			file, err := os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+			if err != nil {
+				return err
+			}
+			defer file.Close()
+			previous := log.Writer()
+			log.SetOutput(file)
+			defer log.SetOutput(previous)
 		}
 		return link.ServeRelay(ctx, *listen, strings.TrimSpace(string(token)), *cert, *key)
 	default:

@@ -29,8 +29,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          ./packaging/windows-setup/Build-WorkerBinary.ps1 -Version 0.1.4 -Output dist/aicluster.exe
-          ./packaging/windows-setup/Build-PublicWorkerSetup.ps1 -Version 0.1.4 -Worker dist/aicluster.exe -Output dist/AIClusterSetup.exe
+          ./packaging/windows-setup/Build-WorkerBinary.ps1 -Version 0.1.5 -Output dist/aicluster.exe
+          ./packaging/windows-setup/Build-PublicWorkerSetup.ps1 -Version 0.1.5 -Worker dist/aicluster.exe -Output dist/AIClusterSetup.exe
+          ./packaging/windows-setup/Build-PublicWorkerSetup.ps1 -Version 0.1.5 -Worker dist/aicluster.exe -Output dist/AIClusterSetup-unsigned.exe -Unsigned
       - name: Test relay proxy
         if: runner.os == 'Linux'
         run: |

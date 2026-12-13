@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$Worker,
     [Parameter(Mandatory)][string]$Output,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$')][string]$Version
+    [Parameter(Mandatory)][ValidatePattern('^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$')][string]$Version,
+    [switch]$Unsigned
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,6 +60,7 @@ using System.Reflection;
         (Join-Path $PSScriptRoot 'NativeWorkerInstall.cs'),
         $buildInfo
     )
+    if ($Unsigned) { $compilerArguments += '/define:UNSIGNED_RELEASE' }
     & $compiler @compilerArguments
     if ($LASTEXITCODE -ne 0) { throw 'Windows Setup compilation failed.' }
     $setupMetadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($tempExe)
